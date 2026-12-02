@@ -346,3 +346,73 @@ describe('directory browser HTML preview UI', () => {
     expect(source).not.toContain('allow-popups-to-escape-sandbox');
   });
 });
+
+describe('HTML preview hardening', () => {
+  test('render CSP blocks form submissions to any destination', async () => {
+    const root = withTempDb();
+    try {
+      const file = join(root, 'page.html');
+      writeFileSync(file, PAGE);
+      const { token } = addAuthorization(file, 60);
+      const csp = (await fetchAs(`/f/${token}/render`)).headers.get('Content-Security-Policy') || '';
+      expect(csp).toContain("form-action 'none'");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('top-level navigation to render redirects to the preview page', async () => {
+    const root = withTempDb();
+    try {
+      const file = join(root, 'page.html');
+      writeFileSync(file, PAGE);
+      const { token } = addAuthorization(file, 60);
+      const { token: dirToken } = addDirAuthorization(root, 60, []);
+      const headers = { 'sec-fetch-dest': 'document' };
+      const res = await fetchAs(`/f/${token}/render`, { headers, redirect: 'manual' });
+      expect(res.status).toBe(302);
+      expect(res.headers.get('Location')).toBe(`/f/${token}?view=preview`);
+      const dirRes = await fetchAs(`/d/${dirToken}/render?path=page.html`, { headers, redirect: 'manual' });
+      expect(dirRes.status).toBe(302);
+      expect(dirRes.headers.get('Location')).toBe(`/d/${dirToken}/page.html`);
+      expect((await fetchAs(`/f/${token}/render`, { headers: { 'sec-fetch-dest': 'iframe' } })).status).toBe(200);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('relative sub-resources of a preview get 404 and are not counted as views', async () => {
+    const root = withTempDb();
+    try {
+      const file = join(root, 'page.html');
+      writeFileSync(file, PAGE);
+      const { token } = addAuthorization(file, 60);
+      const { token: dirToken } = addDirAuthorization(root, 60, []);
+      const count = () => (getDb().query('SELECT COUNT(*) AS n FROM access_events').get() as any).n;
+      const before = count();
+      for (const dest of ['style', 'script', 'image', 'font']) {
+        const headers = { 'sec-fetch-dest': dest };
+        expect((await fetchAs(`/f/${token}/asset.css`, { headers })).status).toBe(404);
+        expect((await fetchAs(`/d/${dirToken}/asset.css`, { headers })).status).toBe(404);
+      }
+      expect(count()).toBe(before);
+      expect((await fetchAs(`/f/${token}/page.html`)).status).toBe(200);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('a shared entry named render stays reachable', async () => {
+    const root = withTempDb();
+    try {
+      mkdirSync(join(root, 'share'));
+      writeFileSync(join(root, 'share', 'render'), 'plain');
+      const { token } = addDirAuthorization(join(root, 'share'), 60, []);
+      expect((await fetchAs(`/d/${token}/render`)).status).toBe(200);
+      const { token: fileToken } = addAuthorization(join(root, 'share', 'render'), 60);
+      expect((await fetchAs(`/f/${fileToken}/render`)).status).toBe(200);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

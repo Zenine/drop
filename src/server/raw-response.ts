@@ -130,8 +130,21 @@ export async function rawFileResponse(c: Context, absPath: string): Promise<Resp
  * CSP for rendered HTML previews: scripts may run, but the document gets an
  * opaque origin (no allow-same-origin), so it cannot read drop's cookies,
  * call owner endpoints with credentials, or reach other shares' pages.
+ * Forms may fire submit events (allow-forms) but cannot be sent anywhere.
  */
-export const HTML_PREVIEW_CSP = 'sandbox allow-scripts allow-forms';
+export const HTML_PREVIEW_CSP = "sandbox allow-scripts allow-forms; form-action 'none'";
+
+/** Fetch destination sent by the browser ('' when absent, e.g. curl). */
+export function fetchDest(c: Context): string {
+  return (c.req.header('sec-fetch-dest') || '').toLowerCase();
+}
+
+const SUBRESOURCE_DESTS = new Set(['style', 'script', 'image', 'font', 'audio', 'video', 'track', 'manifest']);
+
+/** Whether the browser asked for this URL as a page's sub-resource. */
+export function isSubresourceRequest(c: Context): boolean {
+  return SUBRESOURCE_DESTS.has(fetchDest(c));
+}
 
 const HTML_PREVIEW_EXTS = new Set(['.html', '.htm']);
 
