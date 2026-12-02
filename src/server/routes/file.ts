@@ -5,6 +5,7 @@
 
 import { Hono } from 'hono';
 import { existsSync, statSync } from 'fs';
+import { basename } from 'path';
 import { lookupAuthorization } from '../../db/authorizations.js';
 import { resolveShareToken } from '../../db/share-aliases.js';
 import { STATUS_NOT_FOUND, STATUS_EXPIRED, MAX_RENDER_SIZE } from '../../shared/constants.js';
@@ -12,7 +13,7 @@ import { getFileType } from '../../shared/fs.js';
 import { getRenderer } from '../render/index.js';
 import { handleExpired } from '../middleware/auth.js';
 import { recordRouteAccess } from '../access-logging.js';
-import { isPreviewableHtml, rawFileResponse, renderHtmlResponse } from '../raw-response.js';
+import { fetchDest, isPreviewableHtml, isSubresourceRequest, rawFileResponse, renderHtmlResponse } from '../raw-response.js';
 import type { FileAuthorization } from '../../shared/types.js';
 
 const fileRoutes = new Hono();
@@ -78,6 +79,13 @@ function serveFileHandler(c: any) {
   const filepath = row!.filepath;
   if (!existsSync(filepath)) {
     return c.text('File no longer exists on disk', 404);
+  }
+
+  // A previewed page's relative assets land on /f/:token/:filename. Only the
+  // shared file exists here, so do not answer with (and count) a share page.
+  const requested = c.req.param('filename');
+  if (requested && requested !== basename(filepath) && isSubresourceRequest(c)) {
+    return c.text('Not found', 404);
   }
 
   const headParam = c.req.query('head');
@@ -168,6 +176,13 @@ function serveFileRawHandler(c: any) {
 function serveFileRenderHandler(c: any) {
   const resolved = resolveFileBytesRequest(c);
   if (resolved instanceof Response) return resolved;
+
+  // A share of a file literally named "render": this URL is its filename route.
+  if (basename(resolved.filepath) === 'render') return serveFileHandler(c);
+  // Opened directly: show the share page with the preview framed in it.
+  if (fetchDest(c) === 'document' && isPreviewableHtml(resolved.filepath)) {
+    return c.redirect(`/f/${c.req.param('token')}?view=preview`, 302);
+  }
 
   const res = renderHtmlResponse(c, resolved.filepath);
   if (res.status === 200) recordRouteAccess(c, resolved.token, 'file', 'raw_view');

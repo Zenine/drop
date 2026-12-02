@@ -19,7 +19,7 @@ import { handleExpired, safeCompare, signAuthValue, verifyAuthValue } from '../m
 import { dirBrowserShellHtml } from '../render/html-templates.js';
 import { getRenderer } from '../render/index.js';
 import { recordRouteAccess } from '../access-logging.js';
-import { isPreviewableHtml, rawFileResponse, renderHtmlResponse } from '../raw-response.js';
+import { fetchDest, isSubresourceRequest, isPreviewableHtml, rawFileResponse, renderHtmlResponse } from '../raw-response.js';
 import type { DirAuthorization } from '../../shared/types.js';
 import {
   DEFAULT_DIR_GIT_COMMIT_LIMIT,
@@ -451,9 +451,19 @@ dirRoutes.get('/d/:token/raw', (c) => {
 });
 
 // Live HTML for the sandboxed preview iframe (CSP sandbox allow-scripts allow-forms)
-dirRoutes.get('/d/:token/render', (c) => {
+dirRoutes.get('/d/:token/render', (c, next) => {
+  // Without ?path=, a shared entry named "render" keeps its deep link.
+  if (!c.req.query('path')) {
+    const { row } = getDirAuth(c);
+    if (row && validateDirPath(row.dirpath, 'render', getExcludes(row))) return next();
+  }
   const resolved = resolveDirFileRequest(c);
   if (resolved instanceof Response) return resolved;
+  // Opened directly: show the directory browser on that file instead.
+  if (fetchDest(c) === 'document' && isPreviewableHtml(resolved.absPath)) {
+    const segments = resolved.relPath.split('/').map(encodeURIComponent).join('/');
+    return c.redirect(`/d/${c.req.param('token')}/${segments}`, 302);
+  }
 
   const res = renderHtmlResponse(c, resolved.absPath);
   if (res.status === 200) recordRouteAccess(c, resolved.row.token, 'dir', 'raw_view', resolved.relPath);
@@ -477,6 +487,11 @@ dirRoutes.get('/d/:token/*', (c) => {
     } catch {
       return c.text('Bad Request', 400);
     }
+  }
+
+  // Relative assets of a previewed page: not deep links, and not views.
+  if (isSubresourceRequest(c)) {
+    return c.text('Not found', 404);
   }
 
   // Skip API routes (they should be handled above but just in case)
