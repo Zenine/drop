@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- 2026-12-09 目录分享页按 ↑/↓ 切换预览文件（含折叠目录、遵循搜索过滤），侧栏方向键落到文件即预览，代码预览 iframe 转发方向键（分支 `pr/dir-arrow-file-nav`）。
 - 2026-12-02 HTML 预览加 `form-action 'none'`，直接打开 render 地址改跳分享页；预览页的相对资源请求返回 404 且不计浏览量；名为 `render` 的文件可正常访问。
 - 2026-11-22 HTML 预览沙箱加 `allow-forms`，带表单的页面（如口令解锁）在预览中可提交；仍不含 `allow-same-origin`。
 - 2026-11-22 新增 HTML 分享「Source / Preview」切换：`/f/:token/render`、`/d/:token/render?path=` 以 `CSP: sandbox allow-scripts` 返回 HTML，页面用 `sandbox="allow-scripts"` iframe 预览（支持 `?view=preview`），raw 路由不变（分支 `pr/html-preview-toggle`）。
