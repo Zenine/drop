@@ -116,8 +116,8 @@ Use:
   drop-preview list                                    # list active shares
 
 Behavior:
-  - After creating or editing a file that the user should inspect, run `drop-preview` on it and send the URL.
-  - When the user asks to see a file, show a preview, or get a link, use `drop-preview`.
+  - Use `drop-preview` only when the user requests a preview or share link.
+  - Check the exact files and intended audience first. Anyone who can reach the URL can view the content until it expires or is revoked.
   - For directories, use `drop-preview /path/to/dir` so the user gets the browsable UI.
   - Do not share secrets, `.env` files, API keys, tokens, or credential backups.
 ```

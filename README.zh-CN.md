@@ -116,8 +116,8 @@ git diff | drop share --type diff --title "current changes"
   drop-preview list                                    # 列出活跃分享
 
 行为要求：
-  - 创建或编辑了用户需要检查的文件后，对该文件运行 `drop-preview` 并发送 URL。
-  - 当用户要求查看文件、预览内容或获取链接时，使用 `drop-preview`。
+  - 用户明确要求预览或分享时，才使用 `drop-preview`。
+  - 先核对文件范围和接收对象。链接过期或撤销前，能访问该地址的人都可查看内容。
   - 对目录使用 `drop-preview /path/to/dir`，让用户获得可浏览 UI。
   - 不要分享密钥、`.env` 文件、API key、token 或凭证备份。
 ```
