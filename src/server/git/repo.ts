@@ -44,11 +44,20 @@ export function listCommits(repoPath: string, limit = DEFAULT_DIR_GIT_COMMIT_LIM
   const safeLimit = normalizeDirGitCommitLimit(limit);
   if (safeLimit === 0) return [];
 
+  // Below the repository root, list only commits that touch the shared directory.
+  const prefix = Bun.spawnSync(
+    ['git', 'rev-parse', '--show-prefix'],
+    { cwd: repoPath, env: cleanGitEnv(), stdout: 'pipe', stderr: 'pipe' },
+  );
+  if (prefix.exitCode !== 0) throw new Error(`git rev-parse failed: ${prefix.stderr.toString()}`);
+  const scope = prefix.stdout.toString().trim() ? ['--', '.'] : [];
+
   const result = Bun.spawnSync([
     'git',
     'log',
     `-${safeLimit}`,
     '--format=%H%x1f%h%x1f%an%x1f%aI%x1f%s%x1e',
+    ...scope,
   ], { cwd: repoPath, env: cleanGitEnv(), stdout: 'pipe', stderr: 'pipe' });
 
   if (result.exitCode !== 0) {

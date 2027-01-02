@@ -3,7 +3,7 @@
  */
 
 import { Hono } from 'hono';
-import { lookupGitAuthorization, getGitCommitInfo } from '../../db/git-authorizations.js';
+import { lookupGitAuthorization, getGitCommitInfo, isFullCommitHash } from '../../db/git-authorizations.js';
 import { resolveShareToken } from '../../db/share-aliases.js';
 import { STATUS_NOT_FOUND, STATUS_EXPIRED } from '../../shared/constants.js';
 import { displayPath, htmlEscape } from '../../shared/utils.js';
@@ -32,6 +32,11 @@ gitRoutes.get('/git/:token', (c) => {
 
   const repoPath = row!.repo_path;
   const commitHash = row!.commit_hash;
+  // Rows created before refs were pinned may hold HEAD or a branch name, which
+  // would expose commits made after the share.
+  if (!isFullCommitHash(commitHash)) {
+    return c.text('This share points to a moving ref. Run allow-git again to create a new link.', 404);
+  }
 
   let info;
   try {
