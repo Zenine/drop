@@ -16,7 +16,7 @@ import { loadConfig, saveConfig, getOwnerKey } from '../shared/config.js';
 import { displayPath } from '../shared/utils.js';
 import { addAuthorization, removeAuthorization, listAuthorizations } from '../db/authorizations.js';
 import { addDirAuthorization, listDirAuthorizations } from '../db/dir-authorizations.js';
-import { addGitAuthorization } from '../db/git-authorizations.js';
+import { addGitAuthorization, resolveGitCommit } from '../db/git-authorizations.js';
 import { assertShareSlugAvailable, createShareAlias, lookupShareAlias, lookupShareAliasByToken } from '../db/share-aliases.js';
 import { getDb } from '../db/index.js';
 import { getAccessStats, getAggregateAccessStats, listAccessStats, parseStatsSince } from '../db/access-events.js';
@@ -24,6 +24,7 @@ import { buildUrl } from './url.js';
 import { outputShareError, outputShareResult } from './output.js';
 import { VALID_CONFIG_KEYS, applyConfigValue, getConfigValue, isValidConfigKey } from './config.js';
 import { isDaemonRunning, readPid, removePid, startCleanupTimer, startDaemon, stopDaemon, writePid } from './daemon.js';
+import { resolveDisplayLimitWarning } from '../shared/display-limit.js';
 import { scanGitCommit, scanPath, scanText, type SecretScanResult } from '../shared/secret-scan.js';
 
 interface SecretScanCliOptions {
@@ -169,8 +170,8 @@ program
   .option('--ttl <seconds>', 'Time-to-live in seconds')
   .option('--port <port>', 'Port for URL generation', String(DEFAULT_PORT))
   .option('--host <host>', 'Host for URL generation', 'localhost')
-  .option('--head <lines>', 'Only show first N lines (files only)')
-  .option('--tail <lines>', 'Only show last N lines (files only)')
+  .option('--head <lines>', 'Display only the first N lines; the link still opens the full file (files only)')
+  .option('--tail <lines>', 'Display only the last N lines; the link still opens the full file (files only)')
   .option('--exclude <pattern...>', 'Additional exclude patterns for directory shares')
   .option('--include-hidden', 'Include dotfiles and hidden directories in directory shares', false)
   .option('--live', 'Enable live preview (auto-refresh on file changes)', false)
@@ -240,6 +241,7 @@ program
       const expiresAt = Date.now() / 1000 + ttl;
 
       const params: string[] = [];
+      const displayLimitWarning = resolveDisplayLimitWarning(opts);
       if (opts.head) params.push(`head=${opts.head}`);
       if (opts.tail) params.push(`tail=${opts.tail}`);
       if (params.length) url += '?' + params.join('&');
@@ -250,6 +252,7 @@ program
           json: opts.json,
           qr: opts.qr,
           stderrMessages: [
+            ...(displayLimitWarning ? [displayLimitWarning] : []),
             ...(opts.slug ? ['Warning: custom slug creates a guessable bearer URL; anyone with the URL can access this share.'] : []),
             ...(!isNew ? ['(existing authorization extended)'] : []),
             ...(opts.live ? ['(live preview enabled)'] : []),
@@ -329,7 +332,7 @@ program
   .command('allow-git')
   .description('Share a git commit with syntax-highlighted diffs')
   .argument('<repo_path>', 'Path to git repository')
-  .argument('<commit_hash>', 'Commit hash to share')
+  .argument('<commit>', 'Commit to share; HEAD, branches and tags are pinned to their current commit')
   .option('--ttl <seconds>', 'Time-to-live in seconds')
   .option('--port <port>', 'Port for URL generation', String(DEFAULT_PORT))
   .option('--force', 'Continue even when secret scan finds high-confidence secrets', false)
@@ -337,7 +340,7 @@ program
   .option('--slug <slug>', 'Custom public slug for the share')
   .option('--json', 'Output result as JSON', false)
   .option('--qr', 'Print a terminal QR code to stderr', false)
-  .action(async (repoPath, commitHash, opts) => {
+  .action(async (repoPath, ref, opts) => {
     ensureStateDir();
     const cfg = loadConfig();
     const port = cfg.port || parseInt(opts.port, 10);
@@ -345,6 +348,7 @@ program
     if (opts.slug) assertShareSlugAvailable(opts.slug);
 
     try {
+      const commitHash = resolveGitCommit(repoPath, ref);
       const secretScan = runSecretScanForCli(opts, () => scanGitCommit(repoPath, commitHash));
       const { token, isNew } = addGitAuthorization(repoPath, commitHash, ttl);
       const aliasUrl = applySlug(cfg, 'git', 'git', token, opts.slug, port);

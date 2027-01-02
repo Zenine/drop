@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- 2027-01-02 `allow-git` 固定到分享时的提交号，子目录分享只列本目录的提交与文件，`--head`/`--tail` 写明只影响显示（`git-authorizations.ts`、`git/repo.ts`、`cli/index.ts`、README、测试）。
 - 2026-12-27 删除已上线功能的旧实施计划：`docs/superpowers/plans/2026-05-18-owner-git-history-unlock.md`。
 - 2026-12-20 统一双语 README 的分享授权条件，将 TODO 中的已结事项和测试事故移入历史验收。
 - 2026-12-09 目录分享页按 ↑/↓ 切换预览文件（含折叠目录、遵循搜索过滤），侧栏方向键落到文件即预览，代码预览 iframe 转发方向键（分支 `pr/dir-arrow-file-nav`）。

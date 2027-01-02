@@ -242,8 +242,8 @@ Slug links use the same bearer-link security model as token links: `/f/:slug`, `
 ```bash
 drop ~/file.py                     # share a file
 drop ~/file.py --ttl 300           # expire in 5 minutes
-drop ~/file.py --head 50           # show only the first 50 lines
-drop ~/file.py --tail 50           # show only the last 50 lines
+drop ~/file.py --head 50           # display the first 50 lines (the link still opens the full file)
+drop ~/file.py --tail 50           # display the last 50 lines (the link still opens the full file)
 drop ~/file.py --live              # reload preview when the file changes
 drop ~/file.py --qr                # also print a terminal QR code to stderr
 drop ~/file.py --force             # scan secrets, then share even if findings exist

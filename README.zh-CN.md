@@ -242,8 +242,8 @@ Slug 链接和 token 链接使用同一个 bearer-link 安全模型：`/f/:slug`
 ```bash
 drop ~/file.py                     # 分享文件
 drop ~/file.py --ttl 300           # 5 分钟后过期
-drop ~/file.py --head 50           # 只显示前 50 行
-drop ~/file.py --tail 50           # 只显示后 50 行
+drop ~/file.py --head 50           # 页面只显示前 50 行（链接仍可打开全文）
+drop ~/file.py --tail 50           # 页面只显示后 50 行（链接仍可打开全文）
 drop ~/file.py --live              # 文件变化时刷新预览
 drop ~/file.py --qr                # 同时把终端二维码输出到 stderr
 drop ~/file.py --force             # 扫描密钥；即使命中也继续分享

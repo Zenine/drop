@@ -8,15 +8,41 @@ import {
 } from '../shared/constants.js';
 import type { GitAuthorization, GitCommitInfo, GitFileInfo, AuthorizationStatus } from '../shared/types.js';
 
+const FULL_COMMIT_HASH = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+export function isFullCommitHash(ref: string): boolean {
+  return FULL_COMMIT_HASH.test(ref);
+}
+
+/**
+ * Resolve a ref (HEAD, branch, tag, short hash, HEAD~1...) to the commit it
+ * names right now. Ranges, exclusions and option-like input are rejected.
+ */
+export function resolveGitCommit(repoPath: string, ref: string): string {
+  const message = `Not a single commit: ${ref || '(empty)'}`;
+  if (!ref || ref.startsWith('-')) throw new Error(message);
+  let hash: string;
+  try {
+    hash = runGit(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], resolve(repoPath)).trim();
+  } catch {
+    throw new Error(message);
+  }
+  if (!isFullCommitHash(hash)) throw new Error(message);
+  return hash;
+}
+
 export function addGitAuthorization(
   repoPath: string,
-  commitHash: string,
+  ref: string,
   ttl: number,
 ): { token: string; isNew: boolean } {
   const absRepo = resolve(repoPath);
   if (!existsSync(join(absRepo, '.git'))) {
     throw new Error(`Not a git repository: ${absRepo}`);
   }
+  // Store the commit itself, never the ref: a stored HEAD or branch name would
+  // keep following new commits that the owner never chose to share.
+  const commitHash = resolveGitCommit(absRepo, ref);
 
   const now = Date.now() / 1000;
   const db = getDb();
@@ -83,8 +109,11 @@ export function getGitCommitInfo(repoPath: string, commitHash: string): GitCommi
     files: [],
   };
 
+  // `--relative` limits output to repoPath and prints paths relative to it, so a
+  // share of a subdirectory never names files outside it (no-op at the root).
+  // `-z` keeps non-ASCII names unquoted so they can be matched and diffed.
   const numstatOutput = runGit(
-    ['diff-tree', '--no-commit-id', '-r', '-m', '--first-parent', '--numstat', commitHash],
+    ['diff-tree', '--no-commit-id', '-r', '-m', '--first-parent', '--relative', '--numstat', '-z', commitHash],
     repoPath,
   );
 
@@ -97,27 +126,28 @@ export function getGitCommitInfo(repoPath: string, commitHash: string): GitCommi
   // render or count the same file twice.
   const files: GitFileInfo[] = [];
   const seenPaths = new Set<string>();
-  for (const line of numstatOutput.trim().split('\n')) {
+  for (const line of numstatOutput.split('\0')) {
     if (!line) continue;
-    const parts = line.split('\t', 3);
-    if (parts.length === 3) {
-      const path = parts[2];
+    const [added, deleted, ...rest] = line.split('\t');
+    if (rest.length > 0) {
+      const path = rest.join('\t');
       if (seenPaths.has(path)) continue;
       seenPaths.add(path);
-      files.push({ path, added: parts[0], deleted: parts[1], diff: '' });
+      files.push({ path, added, deleted, diff: '' });
     }
   }
 
   for (const f of files) {
+    const pathspec = `:(literal)${f.path}`;
     try {
       f.diff = runGit(
-        ['diff', `${commitHash}~1`, commitHash, '--', f.path],
+        ['diff', '--relative', `${commitHash}~1`, commitHash, '--', pathspec],
         repoPath,
       );
     } catch {
       try {
         f.diff = runGit(
-          ['show', commitHash, '--', f.path],
+          ['show', '--relative', commitHash, '--', pathspec],
           repoPath,
         );
       } catch {
